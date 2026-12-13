@@ -1940,8 +1940,8 @@ async function enter(id){
   setStep(2);$("goIn").hidden=false;$("hudKicker").textContent="立体模型 · 拖动可旋转";
   if(k)dissolve(600);
   await fly(DCAM.pos(P.az+.42).multiplyScalar(dc.k),dc.t.clone(),1250*k); if(my!==token)return;
-  controls.minDistance=14;controls.maxDistance=150;controls.enabled=true;controls.autoRotateSpeed=0;spin(-.55,1200);
-  await holdWait(1250); if(my!==token)return;
+  controls.minDistance=14;controls.maxDistance=150;controls.enabled=true;controls.autoRotateSpeed=0;spin(-.55,900);
+  await holdWait(500); if(my!==token)return;
   // 3 走进实景: the photos fade in over the model, which keeps turning slowly behind them
   setStep(3); inside();
 }
