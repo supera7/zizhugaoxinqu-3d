@@ -969,9 +969,9 @@ catch(e){ $("loading").remove(); stage.insertAdjacentHTML("beforeend",'<div clas
 if(renderer) init();
 
 function init(){
-let gLv=0;
 window.__perf=[];const _ev=(n,f)=>{const a=performance.now();const r=f();window.__perf.push({t:Math.round(a),ev:n,ms:Math.round(performance.now()-a)});return r;};
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const PRCAP=matchMedia("(pointer:coarse)").matches?1.5:2; // phones and tablets render at up to 1.5x, desktops up to 2x
+renderer.setPixelRatio(Math.min(devicePixelRatio,PRCAP));
 renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.12;
 stage.prepend(renderer.domElement);
@@ -1944,7 +1944,7 @@ async function enter(id){
   mode="journey"; hud.classList.add("on"); $("viewer").classList.remove("on"); $("journey").hidden=false; $("hudKicker").textContent="走进园区"; setStep(1);
   controls.enabled=false; stage.dataset.rot=controls.autoRotate?"1":""; controls.autoRotate=false; rotRamp=null;
   stageSwap(true);
-  if(!reduce){_ev('warmSandbox',warmSandbox);_ev('prewarm',()=>prewarm(id));_ev('ensureRT',ensureRT);}
+  if(!reduce){warmSandbox();prewarm(id);ensureRT();await frames(3);if(my!==token)return;window.__perf.push({t:Math.round(performance.now()),ev:'flyStart',ms:0});}
   const P=approachPose(id,camera.position),k=reduce?0:1;
   $("goThumb").removeAttribute("src");firstPhoto(id).then(ph=>{if(my===token&&ph)$("goThumb").src=ph.u;});
   // 1 俯瞰沙盘: one continuous swoop from wherever the camera is to a point above the zone
@@ -1967,6 +1967,7 @@ function inside(){const id=window.Viewer.id;endDetailUi();
   $("viewer").classList.add("on");fade.classList.remove("on");$("frame").focus({preventScroll:true});}
 window.addEventListener("space-change",e=>{if(mode==="inside"&&curScene===dscene&&DETAIL[e.detail]){showDetail(e.detail,false);controls.target.copy(camOf(e.detail).t);insideAt=performance.now()-900;}});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const frames=n=>new Promise(r=>{(function f(){n--<=0?r():requestAnimationFrame(f);})();});
 $("skip").onclick=()=>{++token;if(tw)tw.done();goRes=null;if(!reduce)freeze();setStep(3);inside();if(!reduce)dissolve(450);};
 async function leave(){
   const my=++token; if(tw)tw.done(); const id=window.Viewer.id,wasD=curScene===dscene&&!reduce;
@@ -2006,18 +2007,16 @@ function makeRenders(){const R=window.RENDERS,ids=Object.keys(APPROACH);let i=-1
   })();}
 
 // ---------- resize + loop ----------
-function resize(){const w=stage.clientWidth,h=stage.clientHeight,cap=gLv>=2?1:gLv===1?1.4:2;renderer.setPixelRatio(Math.min(devicePixelRatio,stage.classList.contains("immersive")?Math.min(cap,1.5):cap));renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=w<640?46:36;camera.updateProjectionMatrix();if(typeof curScene!=="undefined")renderer.render(curScene,camera);}
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setPixelRatio(Math.min(devicePixelRatio,stage.classList.contains("immersive")?Math.min(PRCAP,1.5):PRCAP));renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=w<640?46:36;camera.updateProjectionMatrix();if(typeof curScene!=="undefined")renderer.render(curScene,camera);}
 new ResizeObserver(resize).observe(stage); resize();
 $("loading").remove();
 setTimeout(makeRenders,2600);
 // the sandbox is static apart from traffic and flags: bake its sun shadow once instead of re-rendering it every frame
 sun.shadow.autoUpdate=false;sun.shadow.needsUpdate=true;setTimeout(()=>{sun.shadow.needsUpdate=true;},1500);
-// on slow devices step the render resolution down (never on a merely capped display)
-let gT=0,gN=0;function govern(ms){if(document.hidden||ms>250||performance.now()<7000)return;gT+=ms;gN++;if(gN<80)return;const avg=gT/gN;gT=gN=0;if(avg<46||gLv>=2)return;gLv++;resize();}
 let last=performance.now(),lastStop="";
 renderer.setAnimationLoop(now=>{
   const _a=performance.now();try{
-  const raw=now-last;govern(raw);const dt=Math.min(.05,raw/1000);last=now;const t=now/1000;
+  const raw=now-last;const dt=Math.min(.05,raw/1000);last=now;const t=now/1000;
   if(tw){tw.el+=Math.min(100,raw);const k=Math.min(1,tw.el/tw.dur);tw.step(k);if(k>=1)tw.done();}
   else if(walking){walkT+=dt*2.2/dcLen;if(walkT>.97)walkT=.02;const w=walkPos(walkT);camera.position.copy(w.p);controls.target.copy(w.look);
     const here=new THREE.Vector2(w.p.x,w.p.z);let st=STOPS[0][0],bd=1e9;STOPS.forEach(([n,p])=>{const d=here.distanceTo(p);if(d<bd){bd=d;st=n;}});if(bd>18)st="东川路";if(st!==lastStop){$("walkText").textContent=st;lastStop=st;}}
