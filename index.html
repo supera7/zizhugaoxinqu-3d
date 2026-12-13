@@ -548,18 +548,6 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 
     </div>
   </section>
 
-  <section class="block tint" id="sources">
-    <div class="wrap">
-      <div class="head">
-        <div><span class="kicker">资料与图片来源</span><h2>出处与授权</h2></div>
-        <p>数据来自以下公开报道和官方网站，数字以原报道发布时为准。实拍照片按各自的 CC 协议署名，经裁切为 4:3。沙盘的建筑轮廓、道路、水系和绿地来自 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap 贡献者</a>（ODbL 协议），未标注层数的楼宇按所在片区估算高度。</p>
-      </div>
-      <h3 class="sub">实拍照片（Wikimedia Commons）</h3>
-      <ul class="sources" id="ccList"></ul>
-      <h3 class="sub">新闻报道与官方网站</h3>
-      <ul class="sources" id="sourceList"></ul>
-    </div>
-  </section>
 </main>
 
 <footer>
@@ -885,9 +873,6 @@ window.BOOKING_CLOUD={urls:["https://aqzhelyolbplsxfpqxbn.supabase.co"],key:"sb_
     b.innerHTML=`<img alt="" referrerpolicy="no-referrer"><span><i>${pad(i+1)}</i>${s.name}</span>`;
     strip.appendChild(b);fill(b.querySelector("img"),s);
   });
-  const cc=Object.values(SRC).filter(v=>v.k==="cc"),news=Object.values(SRC).filter(v=>v.k==="news");
-  $("ccList").innerHTML=cc.map(v=>`<li><b>${esc(v.l)}</b><a href="${esc(v.u)}" target="_blank" rel="noopener">${esc(v.n)}</a> <em>· ${esc(v.a)}</em></li>`).join("");
-  $("sourceList").innerHTML=news.map(v=>`<li><b>新闻</b><a href="${esc(v.u)}" target="_blank" rel="noopener">${esc(v.n)}</a></li>`).join("");
   const A=window.AERIAL,af=$("aerialFig");
   af.innerHTML=`<div class="ph"><img alt="${esc(A.c)}" referrerpolicy="no-referrer"></div><figcaption>紫竹高新区沙盘全景</figcaption>`;
   const aImg=af.querySelector("img"),aCap=af.querySelector("figcaption");
@@ -1947,16 +1932,16 @@ async function enter(id){
   const P=approachPose(id,camera.position),k=reduce?0:1;
   $("goThumb").removeAttribute("src");firstPhoto(id).then(ph=>{if(my===token&&ph)$("goThumb").src=ph.u;});
   // 1 俯瞰沙盘: one continuous swoop from wherever the camera is to a point above the zone
-  await fly(P.p,P.t,1500*k); if(my!==token)return;
+  await fly(P.p,P.t,1250*k); if(my!==token)return;
   // 2 降到街面: dissolve into the zone's own model at the same heading and pitch, then keep descending
   if(k)freeze();
   showDetail(id);const dc=camOf(id);
   camera.position.set(Math.sin(P.az)*Math.cos(P.el),Math.sin(P.el),Math.cos(P.az)*Math.cos(P.el)).multiplyScalar(112*dc.k).add(dc.t);controls.target.copy(dc.t);camera.lookAt(dc.t);
   setStep(2);$("goIn").hidden=false;$("hudKicker").textContent="立体模型 · 拖动可旋转";
-  if(k)dissolve(700);
-  await fly(DCAM.pos(P.az+.42).multiplyScalar(dc.k),dc.t.clone(),1500*k); if(my!==token)return;
-  controls.minDistance=14;controls.maxDistance=150;controls.enabled=true;controls.autoRotateSpeed=0;spin(-.55,1400);
-  await holdWait(1500); if(my!==token)return;
+  if(k)dissolve(600);
+  await fly(DCAM.pos(P.az+.42).multiplyScalar(dc.k),dc.t.clone(),1250*k); if(my!==token)return;
+  controls.minDistance=14;controls.maxDistance=150;controls.enabled=true;controls.autoRotateSpeed=0;spin(-.55,1200);
+  await holdWait(1250); if(my!==token)return;
   // 3 走进实景: the photos fade in over the model, which keeps turning slowly behind them
   setStep(3); inside();
 }
@@ -1974,8 +1959,8 @@ async function leave(){
   if(wasD)freeze();
   hideDetail(); controls.minDistance=4;controls.maxDistance=430;controls.autoRotateSpeed=.25;
   if(curScene===scene&&id&&APPROACH[id]){const P=approachPose(id,new THREE.Vector3(...VIEWS[0].p));camera.position.copy(P.p);controls.target.copy(P.t);camera.lookAt(P.t);}
-  if(wasD)dissolve(700);
-  const v=VIEWS[0]; await fly(new THREE.Vector3(...v.p),new THREE.Vector3(...v.t),reduce?0:1700); if(my!==token)return;
+  if(wasD)dissolve(600);
+  const v=VIEWS[0]; await fly(new THREE.Vector3(...v.p),new THREE.Vector3(...v.t),reduce?0:1450); if(my!==token)return;
   hud.classList.remove("on"); await stageSwap(false); if(my!==token)return;
   mode="idle"; controls.enabled=true; controls.autoRotate=!!stage.dataset.rot; pressView(0);
 }
