@@ -1361,7 +1361,7 @@ roadPaths.filter(r=>!r.elevated&&r.w>=1&&r.name!=="东川路").map(r=>{const pts
 const CARCOL=[0xffffff,0xe9edf2,0x2f7de1,0xffb21e,0xe2553f,0x3a3f4b,0x9aa3ad,0x16a865,0xd9dde3];
 const carBody=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),std(0xffffff,{roughness:.4,metalness:.15}),traffic.length),carCab=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),std(0x4d6884,{roughness:.15,metalness:.35}),traffic.length);
 traffic.forEach((c,i)=>{tc.set(c.bus?[0xffffff,0x8e5cf7,0x22a0b0][i%3]:CARCOL[Math.floor(hash(i,c.len)*CARCOL.length)]);carBody.setColorAt(i,tc);});
-carBody.castShadow=true;carBody.frustumCulled=carCab.frustumCulled=false;scene.add(carBody,carCab);
+carBody.frustumCulled=carCab.frustumCulled=false;scene.add(carBody,carCab);
 function moveTraffic(dt){const o=dm;traffic.forEach((c,i)=>{c.u=(c.u+c.dir*c.sp*dt/c.len+1)%1;const p=c.curve.getPointAt(c.u),t=c.curve.getTangentAt(c.u),s=c.dir,x=p.x-t.z*c.lane*s,z=p.z+t.x*c.lane*s,ry=-Math.atan2(t.z*s,t.x*s);
     const L=c.bus?1.05:.56,H=c.bus?.3:.16,W=c.bus?.27:.25;
     o.position.set(x,.25+H/2,z);o.rotation.set(0,ry,0);o.scale.set(L,H,W);o.updateMatrix();carBody.setMatrixAt(i,o.matrix);
@@ -1452,7 +1452,7 @@ function fly(p,t,dur){if(tw)tw.done();return new Promise(res=>{if(!dur){camera.p
 // ---------- zone models: a detailed 3D model of each zone, built after the real photos (1 unit ≈ 2 m). Shown in the "楼宇精模" view and during the "降到街面" step. ----------
 const dscene=new THREE.Scene();dscene.fog=new THREE.Fog(0xdcecf8,150,340);
 {const h=new THREE.HemisphereLight(0xffffff,0x93a28a,1.2);dscene.add(h);
- const s=new THREE.DirectionalLight(0xfff0d8,3.1);s.position.set(46,62,34);s.castShadow=true;s.shadow.mapSize.set(4096,4096);Object.assign(s.shadow.camera,{left:-48,right:48,top:48,bottom:-48,near:1,far:240});s.shadow.bias=-.0004;s.shadow.normalBias=.03;dscene.add(s);
+ const s=new THREE.DirectionalLight(0xfff0d8,3.1);s.position.set(46,62,34);s.castShadow=true;s.shadow.mapSize.set(2048,2048);Object.assign(s.shadow.camera,{left:-44,right:44,top:44,bottom:-44,near:1,far:240});s.shadow.bias=-.0004;s.shadow.normalBias=.03;dscene.add(s);
  const f=new THREE.DirectionalLight(0xcfe2ff,.5);f.position.set(-40,30,-30);dscene.add(f);}
 const fs=(c,o={})=>std(c,{flatShading:true,roughness:.9,...o});
 const DM={grass:std(0x8fcd6c,{roughness:.95}),plaza:std(0xece6db,{roughness:.9}),walk:std(0xd9d4ca,{roughness:.9}),pave:std(0xe4ded2,{roughness:.92}),kerb:std(0xc4c1ba,{roughness:.9}),road:std(0x555b67,{roughness:.93}),line:std(0xffffff,{roughness:.7}),yellow:std(0xf2c230,{roughness:.7}),
@@ -1863,9 +1863,13 @@ function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSiz
 new ResizeObserver(resize).observe(stage); resize();
 $("loading").remove();
 setTimeout(makeRenders,2600);
+// the sandbox is static apart from traffic and flags: bake its sun shadow once instead of re-rendering it every frame
+sun.shadow.autoUpdate=false;sun.shadow.needsUpdate=true;setTimeout(()=>{sun.shadow.needsUpdate=true;},1500);
+// on slow devices step the render resolution down (never on a merely capped display)
+let gT=0,gN=0,gLv=0;function govern(ms){if(document.hidden||ms>250||performance.now()<7000)return;gT+=ms;gN++;if(gN<80)return;const avg=gT/gN;gT=gN=0;if(avg<46||gLv>=2)return;gLv++;renderer.setPixelRatio(Math.min(devicePixelRatio,gLv===1?1.4:1));resize();}
 let last=performance.now(),lastStop="";
 renderer.setAnimationLoop(now=>{
-  const dt=Math.min(.05,(now-last)/1000);last=now;const t=now/1000;
+  govern(now-last);const dt=Math.min(.05,(now-last)/1000);last=now;const t=now/1000;
   if(tw){const k=Math.min(1,(now-tw.s)/tw.dur),e=ease(k);camera.position.lerpVectors(tw.p0,tw.p1,e);controls.target.lerpVectors(tw.t0,tw.t1,e);if(k>=1)tw.done();}
   else if(mode==="inside"){const a=now*.00004;camera.position.set(-18+Math.sin(a)*170,120,-12+Math.cos(a)*170);controls.target.set(-18,0,-12);}
   else if(walking){walkT+=dt*2.2/dcLen;if(walkT>.97)walkT=.02;const w=walkPos(walkT);camera.position.copy(w.p);camera.position.y+=Math.sin(now*.008)*.012;controls.target.copy(w.look);
