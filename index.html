@@ -1479,9 +1479,16 @@ function spin(to,ms=1200){controls.autoRotate=!reduce;rotRamp={from:controls.aut
 // cross-dissolve between two shots, done on the GPU: the outgoing frame is kept in a render target and drawn over the incoming shot with falling opacity
 let xRT=null,xf=null;const xScene=new THREE.Scene(),xCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1),xMat=new THREE.MeshBasicMaterial({transparent:true,depthTest:false,depthWrite:false,fog:false});
 {const q=new THREE.Mesh(new THREE.PlaneGeometry(2,2),xMat);q.frustumCulled=false;xScene.add(q);}
-function freeze(){const sz=renderer.getDrawingBufferSize(new THREE.Vector2()),w=Math.max(2,sz.x>>1),h=Math.max(2,sz.y>>1);
-  if(!xRT||xRT.width!==w||xRT.height!==h){if(xRT)xRT.dispose();xRT=new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType});xMat.map=xRT.texture;xMat.needsUpdate=true;}
-  renderer.setRenderTarget(xRT);renderer.render(curScene,camera);renderer.setRenderTarget(null);xMat.opacity=1;xf={el:0,ms:0,hold:true};}
+function ensureRT(){const sz=renderer.getDrawingBufferSize(new THREE.Vector2()),w=Math.max(2,sz.x>>1),h=Math.max(2,sz.y>>1);
+  if(!xRT||xRT.width!==w||xRT.height!==h){if(xRT)xRT.dispose();xRT=new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType});xMat.map=xRT.texture;xMat.needsUpdate=true;}}
+function freeze(){ensureRT();renderer.setRenderTarget(xRT);renderer.render(curScene,camera);renderer.setRenderTarget(null);xMat.opacity=1;xf={el:0,ms:0,hold:true};}
+// Shaders are compiled per output (screen / render target), and buffers upload on first draw. Do both ahead of time so nothing stalls mid-move.
+const warmRT=new THREE.WebGLRenderTarget(64,64,{type:THREE.HalfFloatType}),warmCam=new THREE.PerspectiveCamera(40,1.6,.1,1600);let sandWarm=false;
+function warmSandbox(){if(sandWarm)return;sandWarm=true;renderer.setRenderTarget(warmRT);renderer.render(scene,camera);renderer.setRenderTarget(null);renderer.render(xScene,xCam);}
+function prewarm(id){const d=buildDetail(id);if(d.warm)return d;d.warm=true;const vis=Object.values(dcache).map(x=>[x,x.G.visible]);vis.forEach(([x])=>x.G.visible=x===d);
+  warmCam.position.copy(DCAM.far(.3)).multiplyScalar(1.3);warmCam.lookAt(DCAM.t);warmCam.updateMatrixWorld();
+  renderer.setRenderTarget(warmRT);renderer.render(dscene,warmCam);renderer.setRenderTarget(null);renderer.compile(dscene,warmCam);
+  vis.forEach(([x,v])=>x.G.visible=v);return d;}
 function dissolve(ms=650){if(xf){xf.ms=ms;xf.el=0;xf.hold=false;}}
 
 // ---------- zone models: a detailed 3D model of each zone, built after the real photos (1 unit ≈ 2 m). Shown in the "楼宇精模" view and during the "降到街面" step. ----------
@@ -1936,6 +1943,7 @@ async function enter(id){
   mode="journey"; hud.classList.add("on"); $("viewer").classList.remove("on"); $("journey").hidden=false; $("hudKicker").textContent="走进园区"; setStep(1);
   controls.enabled=false; stage.dataset.rot=controls.autoRotate?"1":""; controls.autoRotate=false; rotRamp=null;
   stageSwap(true);
+  if(!reduce){warmSandbox();prewarm(id);ensureRT();}
   const P=approachPose(id,camera.position),k=reduce?0:1;
   $("goThumb").removeAttribute("src");firstPhoto(id).then(ph=>{if(my===token&&ph)$("goThumb").src=ph.u;});
   // 1 俯瞰沙盘: one continuous swoop from wherever the camera is to a point above the zone
@@ -1982,13 +1990,14 @@ function withShot(fn){ // render one frame at a fixed size, then put the rendere
   renderer.setPixelRatio(1);renderer.setSize(1024,640,false);camera.aspect=1024/640;camera.fov=40;camera.updateProjectionMatrix();
   const out=fn();
   renderer.setPixelRatio(pr);camera.fov=fov;camera.aspect=asp;camera.updateProjectionMatrix();renderer.setSize(sz.x,sz.y,false);camera.position.copy(p0);camera.quaternion.copy(q0);renderer.render(curScene,camera);return out;}
-function renderZone(id){const d=buildDetail(id),vis=Object.values(dcache).map(x=>[x,x.G.visible]);vis.forEach(([x])=>x.G.visible=x===d);
+function renderZone(id){const d=prewarm(id),vis=Object.values(dcache).map(x=>[x,x.G.visible]);vis.forEach(([x])=>x.G.visible=x===d);
   const A=APPROACH[id],a0=Math.atan2(A.d[0],A.d[2])+.35;
   const cc=(d.cam||{}),url=withShot(()=>{camera.position.copy(DCAM.pos(a0)).multiplyScalar(1.14*(cc.k||1));camera.lookAt(new THREE.Vector3(0,cc.y||5,0));renderer.render(dscene,camera);return renderer.domElement.toDataURL("image/jpeg",.86);});
   vis.forEach(([x,v])=>x.G.visible=v);return url;}
 function makeRenders(){const R=window.RENDERS,ids=Object.keys(APPROACH);let i=-1;
   (function step(){
-    if(i<0){const wasN=night;if(wasN)setNight(false);
+    if(mode!=="idle"||tw||walking){setTimeout(step,500);return;}
+    if(i<0){warmSandbox();const wasN=night;if(wasN)setNight(false);
       R.overview=withShot(()=>{camera.position.set(...VIEWS[0].p).multiplyScalar(.8);camera.lookAt(new THREE.Vector3(...VIEWS[0].t));renderer.render(scene,camera);return renderer.domElement.toDataURL("image/jpeg",.86);});
       if(wasN)setNight(true);}
     else R[ids[i]]=renderZone(ids[i]);
