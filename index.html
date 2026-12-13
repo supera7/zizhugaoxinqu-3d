@@ -114,7 +114,7 @@ h1,h2,h3{text-wrap:balance;margin:0;font-weight:400}
 .stage.immersive .presets,.stage.immersive .tools,.stage.immersive .stage-note,.stage.immersive .walkbar{display:none}
 .hud{position:fixed;inset:0;z-index:61;display:none;flex-direction:column;gap:14px;padding:calc(16px + env(safe-area-inset-top,0px)) clamp(16px,3vw,32px) calc(16px + env(safe-area-inset-bottom,0px));pointer-events:none;transition:background .5s}
 .hud.on{display:flex}
-.hud.inside{background:linear-gradient(180deg,rgba(245,243,251,.95),rgba(245,243,251,.86) 40%,rgba(245,243,251,.95));backdrop-filter:blur(8px);pointer-events:auto}
+.hud.inside{background:linear-gradient(180deg,rgba(245,243,251,.97),rgba(245,243,251,.92) 40%,rgba(245,243,251,.97));pointer-events:auto}
 .hud > *{pointer-events:auto}
 .hud-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .hud-top .brand{pointer-events:none}
@@ -147,13 +147,11 @@ h1,h2,h3{text-wrap:balance;margin:0;font-weight:400}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
 .hud.on{animation:fadeIn .4s ease both}
 .stage{transition:opacity .28s ease}
-.xfade{position:absolute;inset:0;pointer-events:none;opacity:0}
-.stage canvas.xfade[hidden]{display:none}
 .frame{position:relative;min-height:200px;width:100%;border-radius:14px;overflow:hidden;background:#e8e4f3;border:1px solid var(--line-2);cursor:zoom-in;touch-action:none;box-shadow:0 10px 30px rgba(40,30,90,.14)}
 .frame.zoomed{cursor:grab}
 .frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transition:transform .35s ease,opacity .3s;user-select:none;-webkit-user-drag:none}
 .frame.dragging img{transition:opacity .3s}
-.frame .blur{object-fit:cover;filter:blur(28px) brightness(1.05) saturate(1.1);transform:scale(1.2);opacity:.6}
+.frame .blur{position:absolute;inset:0;width:100%;height:100%;opacity:.5}
 .badge{position:absolute;left:12px;top:12px;font:500 11.5px var(--mono);padding:4px 9px;border-radius:6px;background:rgba(255,255,255,.92);color:var(--zi);box-shadow:0 2px 8px rgba(40,30,90,.15)}
 .badge:empty{display:none}
 .photo-nav{position:absolute;top:50%;transform:translateY(-50%);width:42px;height:42px;border-radius:50%;border:1px solid var(--line-2);background:rgba(255,255,255,.92);display:grid;place-items:center}
@@ -376,7 +374,6 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 
 
       <div class="stage" id="stage">
         <div class="loading" id="loading">正在搭建紫竹沙盘…</div>
-        <canvas class="xfade" id="xfade" hidden aria-hidden="true"></canvas>
         <div class="stage-ui" id="stageUi">
           <div class="modes glass" role="group" aria-label="显示内容"><button type="button" data-mode="sand" aria-pressed="true">全域沙盘</button><button type="button" data-mode="model" aria-pressed="false">楼宇精模</button></div>
           <div class="presets glass" id="viewPresets" role="group" aria-label="观察视角">
@@ -587,7 +584,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 
   </div>
   <div class="viewer" id="viewer">
     <div class="frame" id="frame" tabindex="0" aria-label="实景照片：双击或按加号放大，放大后可拖动">
-      <img class="blur" id="photoBlur" alt="" referrerpolicy="no-referrer">
+      <canvas class="blur" id="photoBlur" width="40" height="26" aria-hidden="true"></canvas>
       <img id="photo" alt="" draggable="false" referrerpolicy="no-referrer">
       <span class="badge" id="badge"></span>
       <button class="photo-nav prev" id="pPrev" type="button" aria-label="上一张照片"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg></button>
@@ -904,7 +901,9 @@ window.BOOKING_CLOUD={urls:["https://aqzhelyolbplsxfpqxbn.supabase.co"],key:"sb_
 
   // photo viewer
   const V={space:null,idx:0,zoom:false,pan:{x:0,y:0},list:[]};
-  const frame=$("frame"),img=$("photo"),blur=$("photoBlur");
+  const frame=$("frame"),img=$("photo"),blur=$("photoBlur"),bctx=blur.getContext("2d");
+  // soft backdrop behind the photo: the photo drawn tiny and stretched (no CSS blur filter to repaint)
+  img.addEventListener("load",()=>{try{bctx.drawImage(img,0,0,blur.width,blur.height);}catch(e){}});
   function apply(){const sc=V.zoom?1.9:1;img.style.transform=`translate(${V.zoom?V.pan.x:0}px,${V.zoom?V.pan.y:0}px) scale(${sc})`;frame.classList.toggle("zoomed",V.zoom);$("vFull").setAttribute("aria-pressed",!V.zoom);$("vZoom").setAttribute("aria-pressed",V.zoom);}
   function setZoom(z){V.zoom=z;V.pan={x:0,y:0};apply();}
   function buildList(){const s=V.space;V.list=s.photos.filter(p=>!BAD.has(p.u));if(R[s.id])V.list.push({u:R[s.id],c:"分区立体模型渲染 · 示意建模",render:1});if(V.idx>=V.list.length)V.idx=Math.max(0,V.list.length-1);}
@@ -914,11 +913,11 @@ window.BOOKING_CLOUD={urls:["https://aqzhelyolbplsxfpqxbn.supabase.co"],key:"sb_
     const newsKeys=[...new Set(s.photos.map(q=>q.s).filter(k=>SRC[k].k==="news"))];
     $("news").innerHTML=newsKeys.length?"新闻实景：" + newsKeys.map(k=>`<a href="${esc(SRC[k].u)}" target="_blank" rel="noopener">${esc(SRC[k].n.split("：")[0])} ↗</a>`).join(""):"";
     $("pPrev").hidden=$("pNext").hidden=V.list.length<2;
-    if(!p){img.removeAttribute("src");blur.removeAttribute("src");$("cap").textContent="正在生成沙盘渲染…";$("badge").textContent="";$("count").textContent="";return;}
+    if(!p){img.removeAttribute("src");bctx.clearRect(0,0,blur.width,blur.height);$("cap").textContent="正在生成沙盘渲染…";$("badge").textContent="";$("count").textContent="";return;}
     img.style.opacity=0;
     if(!p.render&&!(await probe(p.u))){if(my===tok)show();return;}
     if(my!==tok)return;
-    img.src=p.u;blur.src=p.u;img.alt=p.c;img.style.opacity=1;
+    img.src=p.u;img.alt=p.c;img.style.opacity=1;if(img.decode)img.decode().catch(()=>{});
     $("badge").textContent=p.render?"3D 模型":(SRC[p.s].k==="cc"?"实拍":"新闻实景");
     $("cap").innerHTML=p.render?esc(p.c):`${esc(p.c)}<a href="${esc(SRC[p.s].u)}" target="_blank" rel="noopener">${esc(srcLabel(p.s))} ↗</a>`;
     $("count").textContent=V.list.length>1?`${V.idx+1} / ${V.list.length}`:"";
@@ -970,6 +969,7 @@ catch(e){ $("loading").remove(); stage.insertAdjacentHTML("beforeend",'<div clas
 if(renderer) init();
 
 function init(){
+let gLv=0;
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.12;
@@ -1476,10 +1476,13 @@ function fly(p,t,dur){if(tw)tw.done();return new Promise(res=>{
   tw={el:0,dur,step(k){const e=ease(k);controls.target.lerpVectors(t0,t,e);sphT.radius=Math.exp(l0+(l1-l0)*e);sphT.theta=s0.theta+dth*e;sphT.phi=s0.phi+(s1.phi-s0.phi)*e;camera.position.setFromSpherical(sphT).add(controls.target);camera.lookAt(controls.target);},
     done(){camera.position.copy(p);controls.target.copy(t);camera.lookAt(t);tw=null;res();}};});}
 function spin(to,ms=1200){controls.autoRotate=!reduce;rotRamp={from:controls.autoRotateSpeed*(controls.autoRotate?1:0),to,el:0,ms};}
-// cross-dissolve between two shots: the outgoing frame is held on an overlay and faded out over the incoming one
-const xf=$("xfade"),xctx=xf.getContext("2d");
-function freeze(){const c=renderer.domElement,w=Math.max(2,c.width>>1),h=Math.max(2,c.height>>1);xf.width=w;xf.height=h;renderer.render(curScene,camera);xctx.drawImage(c,0,0,w,h);xf.style.transition="none";xf.style.opacity=1;xf.hidden=false;}
-function dissolve(ms=650){void xf.offsetWidth;xf.style.transition=`opacity ${ms}ms ease-in-out`;xf.style.opacity=0;setTimeout(()=>{if(xf.style.opacity==="0")xf.hidden=true;},ms+60);}
+// cross-dissolve between two shots, done on the GPU: the outgoing frame is kept in a render target and drawn over the incoming shot with falling opacity
+let xRT=null,xf=null;const xScene=new THREE.Scene(),xCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1),xMat=new THREE.MeshBasicMaterial({transparent:true,depthTest:false,depthWrite:false,fog:false});
+{const q=new THREE.Mesh(new THREE.PlaneGeometry(2,2),xMat);q.frustumCulled=false;xScene.add(q);}
+function freeze(){const sz=renderer.getDrawingBufferSize(new THREE.Vector2()),w=Math.max(2,sz.x>>1),h=Math.max(2,sz.y>>1);
+  if(!xRT||xRT.width!==w||xRT.height!==h){if(xRT)xRT.dispose();xRT=new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType});xMat.map=xRT.texture;xMat.needsUpdate=true;}
+  renderer.setRenderTarget(xRT);renderer.render(curScene,camera);renderer.setRenderTarget(null);xMat.opacity=1;xf={el:0,ms:0,hold:true};}
+function dissolve(ms=650){if(xf){xf.ms=ms;xf.el=0;xf.hold=false;}}
 
 // ---------- zone models: a detailed 3D model of each zone, built after the real photos (1 unit ≈ 2 m). Shown in the "楼宇精模" view and during the "降到街面" step. ----------
 const dscene=new THREE.Scene();dscene.fog=new THREE.Fog(0xdcecf8,170,380);dscene.background=skyEq;dscene.environment=envTex;
@@ -1912,7 +1915,7 @@ const APPROACH={
   incubator:{a:[LM.inc.x,1.4,LM.inc.y],d:[-.25,0,1]}, media:{a:[LM.media.x,1.4,LM.media.y],d:[.35,0,1]}, campus:{a:[LM.sjtuLib.x,1.4,LM.sjtuLib.y],d:[.3,0,1]},
   lake:{a:[LM.lake.x,0,LM.lake.y],d:[.15,0,1]}, peninsula:{a:[LM.pen.x,2.4,LM.pen.y],d:[.5,0,1]}, river:{a:[LM.park.x,.3,LM.park.y],d:[-.6,0,.8]}, school:{a:[LM.school.x,1,LM.school.y],d:[.2,0,1]}
 };
-let mode="idle", token=0;
+let mode="idle", token=0, insideAt=0;
 const setStep=n=>document.querySelectorAll("#journey li").forEach(li=>{const s=+li.dataset.s;li.className=s===n?"now":s<n?"done":"";});
 let goRes=null,holdReset=null;
 function holdWait(ms){return new Promise(res=>{let t=setTimeout(res,ms);goRes=res;holdReset=()=>{clearTimeout(t);t=setTimeout(res,4000);};});}
@@ -1951,9 +1954,9 @@ async function enter(id){
 }
 function inside(){const id=window.Viewer.id;endDetailUi();
   if(id){const had=curScene===dscene&&dcache[id]&&dcache[id].G.visible;showDetail(id,false);if(!had){const c=camOf(id);camera.position.copy(DCAM.pos(.6)).multiplyScalar(c.k);controls.target.copy(c.t);camera.lookAt(c.t);controls.autoRotateSpeed=0;}}
-  controls.enabled=false;controls.minDistance=14;controls.maxDistance=150;spin(-.3,1200);mode="inside";hud.classList.add("inside");$("journey").hidden=true;$("hudKicker").textContent="STEP INSIDE · 实景";
+  controls.enabled=false;controls.minDistance=14;controls.maxDistance=150;spin(-.3,1200);mode="inside";insideAt=performance.now();hud.classList.add("inside");$("journey").hidden=true;$("hudKicker").textContent="STEP INSIDE · 实景";
   $("viewer").classList.add("on");fade.classList.remove("on");$("frame").focus({preventScroll:true});}
-window.addEventListener("space-change",e=>{if(mode==="inside"&&curScene===dscene&&DETAIL[e.detail]){showDetail(e.detail,false);controls.target.copy(camOf(e.detail).t);}});
+window.addEventListener("space-change",e=>{if(mode==="inside"&&curScene===dscene&&DETAIL[e.detail]){showDetail(e.detail,false);controls.target.copy(camOf(e.detail).t);insideAt=performance.now()-900;}});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 $("skip").onclick=()=>{++token;if(tw)tw.done();goRes=null;if(!reduce)freeze();setStep(3);inside();if(!reduce)dissolve(450);};
 async function leave(){
@@ -1993,14 +1996,14 @@ function makeRenders(){const R=window.RENDERS,ids=Object.keys(APPROACH);let i=-1
   })();}
 
 // ---------- resize + loop ----------
-function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=w<640?46:36;camera.updateProjectionMatrix();if(typeof curScene!=="undefined")renderer.render(curScene,camera);}
+function resize(){const w=stage.clientWidth,h=stage.clientHeight,cap=gLv>=2?1:gLv===1?1.4:2;renderer.setPixelRatio(Math.min(devicePixelRatio,stage.classList.contains("immersive")?Math.min(cap,1.5):cap));renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=w<640?46:36;camera.updateProjectionMatrix();if(typeof curScene!=="undefined")renderer.render(curScene,camera);}
 new ResizeObserver(resize).observe(stage); resize();
 $("loading").remove();
 setTimeout(makeRenders,2600);
 // the sandbox is static apart from traffic and flags: bake its sun shadow once instead of re-rendering it every frame
 sun.shadow.autoUpdate=false;sun.shadow.needsUpdate=true;setTimeout(()=>{sun.shadow.needsUpdate=true;},1500);
 // on slow devices step the render resolution down (never on a merely capped display)
-let gT=0,gN=0,gLv=0;function govern(ms){if(document.hidden||ms>250||performance.now()<7000)return;gT+=ms;gN++;if(gN<80)return;const avg=gT/gN;gT=gN=0;if(avg<46||gLv>=2)return;gLv++;renderer.setPixelRatio(Math.min(devicePixelRatio,gLv===1?1.4:1));resize();}
+let gT=0,gN=0;function govern(ms){if(document.hidden||ms>250||performance.now()<7000)return;gT+=ms;gN++;if(gN<80)return;const avg=gT/gN;gT=gN=0;if(avg<46||gLv>=2)return;gLv++;resize();}
 let last=performance.now(),lastStop="";
 renderer.setAnimationLoop(now=>{
   const raw=now-last;govern(raw);const dt=Math.min(.05,raw/1000);last=now;const t=now/1000;
@@ -2017,7 +2020,10 @@ renderer.setAnimationLoop(now=>{
   if(curScene===dscene)animateDetail(t,dt);
   if(curScene===scene)boards.forEach(g=>g.rotation.y=Math.atan2(camera.position.x-g.position.x,camera.position.z-g.position.z));
   if(rotRamp){rotRamp.el+=Math.min(50,raw);const k=Math.min(1,rotRamp.el/rotRamp.ms),e=k*k*(3-2*k);controls.autoRotateSpeed=rotRamp.from+(rotRamp.to-rotRamp.from)*e;if(k>=1)rotRamp=null;}
-  if(!tw)controls.update(); renderer.render(curScene,camera); placeLabels(); if(curScene===dscene)placeDetailLabels();
+  if(mode==="inside"&&!xf&&now-insideAt>1100)return; // the photos cover the stage: stop drawing 3D until something changes
+  if(!tw)controls.update(); renderer.render(curScene,camera);
+  if(xf){if(!xf.hold){xf.el+=Math.min(100,raw);const k=Math.min(1,xf.el/xf.ms);xMat.opacity=1-k*k*(3-2*k);if(k>=1)xf=null;}if(xf){renderer.autoClear=false;renderer.render(xScene,xCam);renderer.autoClear=true;}}
+  placeLabels(); if(curScene===dscene)placeDetailLabels();
 });
 }
 
